@@ -31,9 +31,13 @@ import { useAuth } from '../../../context/AuthContext';
 
 interface ManagerTeamAttendanceProps {
   onRefreshNeeded?: () => void;
+  onSwitchToOrg?: () => void;
 }
 
-export const ManagerTeamAttendance: React.FC<ManagerTeamAttendanceProps> = () => {
+export const ManagerTeamAttendance: React.FC<ManagerTeamAttendanceProps> = ({
+  onRefreshNeeded,
+  onSwitchToOrg,
+}) => {
   const { user } = useAuth();
 
   // Query Filter States
@@ -332,6 +336,37 @@ export const ManagerTeamAttendance: React.FC<ManagerTeamAttendanceProps> = () =>
           <button onClick={() => setFeedback(null)} className="font-bold hover:opacity-80">
             ×
           </button>
+        </div>
+      )}
+
+      {/* Informative Scope Banner when no direct reports are assigned */}
+      {!isLoadingDashboard && headcount.totalTeamMembers === 0 && (
+        <div className="p-4 md:p-5 bg-gradient-to-r from-amber-50/80 via-stone-50 to-white border border-amber-200/80 rounded-xl flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 text-xs text-amber-900 shadow-2xs">
+          <div className="flex items-start sm:items-center gap-3">
+            <div className="p-2.5 bg-amber-100 rounded-xl text-amber-800 shrink-0">
+              <Users className="h-5 w-5" />
+            </div>
+            <div>
+              <p className="font-bold text-stone-900 text-sm">
+                No Direct Reports Assigned to Your Profile
+              </p>
+              <p className="text-stone-600 mt-0.5 max-w-2xl leading-relaxed">
+                "Team Attendance" tracks subordinate employees who report directly to you. In the
+                organizational hierarchy, your profile does not currently manage direct reports. As
+                an HR Administrator, you can view company-wide attendance and live geofenced records
+                under <strong>Organization Overview &amp; Employee Roster</strong>.
+              </p>
+            </div>
+          </div>
+          {onSwitchToOrg && (
+            <Button
+              size="sm"
+              onClick={onSwitchToOrg}
+              className="shrink-0 bg-amber-600 text-white hover:bg-amber-700 shadow-xs"
+            >
+              Go to Organization Overview &rarr;
+            </Button>
+          )}
         </div>
       )}
 

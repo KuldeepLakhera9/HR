@@ -12,6 +12,7 @@ import { ApiTags, ApiOperation, ApiBearerAuth } from '@nestjs/swagger';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { AuthenticatedUser } from '../auth/interfaces/auth.interface';
+import { PrismaService } from '../../common/prisma/prisma.service';
 
 export interface InternalNotification {
   id: string;
@@ -31,6 +32,8 @@ export interface InternalNotification {
 export class NotificationsService {
   private readonly logger = new Logger(NotificationsService.name);
   private notifications: InternalNotification[] = [];
+
+  constructor(private readonly prisma: PrismaService) {}
 
   /**
    * Internal in-app notification dispatch without paid external services.
@@ -115,53 +118,74 @@ export class NotificationsService {
       createdAt: n.createdAt,
     }));
 
-    // If dynamic notifications exist, or if query filter is applied, do not inject static default demo items
-    if (filtered.length > 0 || query?.type || query?.isRead !== undefined) {
-      const limit = query?.limit ? Number(query.limit) : 50;
-      return formattedDynamic.slice(0, limit);
+    // 2. Fetch real database-driven system events
+    const realDbNotifications: any[] = [];
+
+    if (organizationId) {
+      try {
+        // A. Real pending leave applications requiring approval
+        const pendingLeaves = await this.prisma.leaveRequest.findMany({
+          where: { organizationId, status: 'SUBMITTED' },
+          include: { employee: true, leaveType: true },
+          orderBy: { createdAt: 'desc' },
+          take: 5,
+        });
+
+        for (const req of pendingLeaves) {
+          const emp = req.employee as any;
+          const lt = req.leaveType as any;
+          realDbNotifications.push({
+            id: `leave-req-${req.id}`,
+            title: 'Pending Leave Application',
+            message: `${emp?.displayName || 'Employee'} submitted a ${lt?.name || 'Leave'} request.`,
+            type: 'LEAVE',
+            time: this.formatRelativeTime(req.createdAt),
+            isRead: false,
+            metadata: { leaveRequestId: req.id },
+            link: '/leave',
+            idempotencyKey: `leave-${req.id}`,
+            createdAt: req.createdAt,
+          });
+        }
+
+        // B. Real active attendance exceptions (late arrivals, missing checkouts)
+        const recentExceptions = await this.prisma.attendanceException.findMany({
+          where: { organizationId, resolved: false },
+          include: {
+            employee: true,
+          },
+          orderBy: { createdAt: 'desc' },
+          take: 5,
+        });
+
+        for (const exc of recentExceptions) {
+          const empName = exc.employee?.displayName || 'Employee';
+          const excLabel =
+            exc.exceptionType === 'LATE_ARRIVAL'
+              ? 'Late Arrival Recorded'
+              : exc.exceptionType === 'MISSING_CHECKOUT'
+                ? 'Missing Check-Out'
+                : 'Attendance Regularization Needed';
+
+          realDbNotifications.push({
+            id: `att-exc-${exc.id}`,
+            title: excLabel,
+            message: `${empName}: ${excLabel.toLowerCase()} on ${new Date(exc.createdAt).toLocaleDateString()}.`,
+            type: 'ATTENDANCE',
+            time: this.formatRelativeTime(exc.createdAt),
+            isRead: false,
+            metadata: { exceptionId: exc.id },
+            link: '/attendance',
+            idempotencyKey: `exc-${exc.id}`,
+            createdAt: exc.createdAt,
+          });
+        }
+      } catch (err: any) {
+        this.logger.warn(`Failed to fetch database notifications: ${err?.message}`);
+      }
     }
 
-    // Retain default seed notifications for demonstration
-    const defaults = [
-      {
-        id: 'notif-1',
-        title: 'Upcoming Holiday: Dussehra',
-        message: 'Office remains closed on Monday for Dussehra festival.',
-        type: 'INFO',
-        time: '2 hours ago',
-        isRead: false,
-        metadata: null,
-        link: null,
-        idempotencyKey: null,
-        createdAt: new Date(),
-      },
-      {
-        id: 'notif-2',
-        title: 'Leave Approved',
-        message: 'Your casual leave request for Oct 14 has been approved by manager.',
-        type: 'APPROVAL_APPROVED',
-        time: '1 day ago',
-        isRead: false,
-        metadata: null,
-        link: null,
-        idempotencyKey: null,
-        createdAt: new Date(),
-      },
-      {
-        id: 'notif-3',
-        title: 'Official Visit Submitted',
-        message: 'Official visit request submitted for Hyderabad client meet.',
-        type: 'INFO',
-        time: '2 days ago',
-        isRead: true,
-        metadata: null,
-        link: null,
-        idempotencyKey: null,
-        createdAt: new Date(),
-      },
-    ];
-
-    const combined = [...formattedDynamic, ...defaults];
+    const combined = [...formattedDynamic, ...realDbNotifications];
     const limit = query?.limit ? Number(query.limit) : 50;
     return combined.slice(0, limit);
   }
