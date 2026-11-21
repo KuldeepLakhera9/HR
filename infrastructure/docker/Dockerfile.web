@@ -29,6 +29,8 @@ FROM dependencies AS builder
 ARG NEXT_PUBLIC_API_URL=https://hrms-api.purpleflower-69fe790d.centralindia.azurecontainerapps.io/api/v1
 ENV NEXT_PUBLIC_API_URL=$NEXT_PUBLIC_API_URL
 COPY . .
+RUN rm -f .env* apps/web/.env* apps/api/.env* && \
+    echo "NEXT_PUBLIC_API_URL=${NEXT_PUBLIC_API_URL}" > apps/web/.env.production
 ENV NEXT_TELEMETRY_DISABLED=1
 ENV NODE_ENV=production
 RUN pnpm --filter @hrms/types run build
