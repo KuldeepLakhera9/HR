@@ -26,6 +26,8 @@ RUN pnpm install --frozen-lockfile=false
 # Stage 2: Next.js Production Build
 # ------------------------------------------------------------------------------
 FROM dependencies AS builder
+ARG NEXT_PUBLIC_API_URL=https://hrms-api.purpleflower-69fe790d.centralindia.azurecontainerapps.io/api/v1
+ENV NEXT_PUBLIC_API_URL=$NEXT_PUBLIC_API_URL
 COPY . .
 ENV NEXT_TELEMETRY_DISABLED=1
 ENV NODE_ENV=production

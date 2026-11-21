@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
 import { ThrottlerModule, ThrottlerGuard } from '@nestjs/throttler';
 import { APP_GUARD } from '@nestjs/core';
+import { AppController } from './app.controller';
 import { PrismaModule } from './common/prisma/prisma.module';
 import { AuthorizationModule } from './common/authorization/authorization.module';
 import { HealthModule } from './modules/health/health.module';
@@ -64,6 +65,7 @@ import { PermissionsGuard } from './common/guards/permissions.guard';
     PerformanceModule,
     PayrollModule,
   ],
+  controllers: [AppController],
   providers: [
     {
       provide: APP_GUARD,

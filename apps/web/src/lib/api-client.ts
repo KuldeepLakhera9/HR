@@ -79,7 +79,24 @@ import {
   PaymentReconciliationReportDto,
 } from '@hrms/types';
 
-const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000/api/v1';
+export const getApiBaseUrl = (): string => {
+  if (typeof window !== 'undefined') {
+    if (process.env.NEXT_PUBLIC_API_URL && !process.env.NEXT_PUBLIC_API_URL.includes('localhost')) {
+      return process.env.NEXT_PUBLIC_API_URL;
+    }
+    if (
+      window.location.hostname.includes('purpleflower-69fe790d.centralindia.azurecontainerapps.io')
+    ) {
+      return 'https://hrms-api.purpleflower-69fe790d.centralindia.azurecontainerapps.io/api/v1';
+    }
+    if (window.location.hostname.includes('hrms-web')) {
+      return `${window.location.origin.replace('hrms-web', 'hrms-api')}/api/v1`;
+    }
+  }
+  return process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000/api/v1';
+};
+
+const API_BASE_URL = getApiBaseUrl();
 
 // In-memory access token store — NEVER persisted to localStorage/sessionStorage
 let inMemoryAccessToken: string | null = null;
@@ -108,7 +125,7 @@ export async function fetchWithAuth<T = unknown>(
   endpoint: string,
   options: RequestOptions = {},
 ): Promise<ApiResponse<T>> {
-  const url = endpoint.startsWith('http') ? endpoint : `${API_BASE_URL}${endpoint}`;
+  const url = endpoint.startsWith('http') ? endpoint : `${getApiBaseUrl()}${endpoint}`;
   const headers = new Headers(options.headers);
 
   if (!headers.has('Content-Type') && !(options.body instanceof FormData)) {
@@ -189,7 +206,7 @@ async function executeRefresh(): Promise<{ accessToken: string; user: AuthUser }
 
   activeRefreshPromise = (async () => {
     try {
-      const response = await fetch(`${API_BASE_URL}/auth/refresh`, {
+      const response = await fetch(`${getApiBaseUrl()}/auth/refresh`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -694,7 +711,7 @@ export const employeesApi = {
       });
     }
     const token = getAccessToken();
-    const response = await fetch(`${API_BASE_URL}/employees/export?${params.toString()}`, {
+    const response = await fetch(`${getApiBaseUrl()}/employees/export?${params.toString()}`, {
       headers: token ? { Authorization: `Bearer ${token}` } : {},
       credentials: 'include',
     });
@@ -2428,7 +2445,7 @@ export const reportsApi = {
     if (query.limit) params.append('limit', String(query.limit));
 
     const token = getAccessToken();
-    const response = await fetch(`${API_BASE_URL}/reports/export/csv?${params.toString()}`, {
+    const response = await fetch(`${getApiBaseUrl()}/reports/export/csv?${params.toString()}`, {
       headers: token ? { Authorization: `Bearer ${token}` } : {},
       credentials: 'include',
     });
