@@ -9,7 +9,7 @@
 # ==============================================================================
 
 FROM node:20-alpine AS base
-RUN apk add --no-cache libc6-compat
+RUN apk add --no-cache libc6-compat python3 make g++
 RUN npm install -g pnpm@12.8.1
 WORKDIR /app
 
@@ -27,7 +27,10 @@ RUN pnpm install --frozen-lockfile=false
 # ------------------------------------------------------------------------------
 FROM dependencies AS builder
 COPY . .
+RUN pnpm --filter @hrms/types run build
+RUN pnpm --filter @hrms/config run build
 RUN pnpm --filter @hrms/database run generate
+RUN pnpm --filter @hrms/database run build
 RUN pnpm --filter @hrms/api run build
 
 # ------------------------------------------------------------------------------

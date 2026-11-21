@@ -9,7 +9,7 @@
 # ==============================================================================
 
 FROM node:20-alpine AS base
-RUN apk add --no-cache libc6-compat
+RUN apk add --no-cache libc6-compat python3 make g++
 RUN npm install -g pnpm@12.8.1
 WORKDIR /app
 
@@ -29,6 +29,8 @@ FROM dependencies AS builder
 COPY . .
 ENV NEXT_TELEMETRY_DISABLED=1
 ENV NODE_ENV=production
+RUN pnpm --filter @hrms/types run build
+RUN pnpm --filter @hrms/config run build
 RUN pnpm --filter @hrms/web run build
 
 # ------------------------------------------------------------------------------
