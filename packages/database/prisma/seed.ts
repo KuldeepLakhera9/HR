@@ -941,8 +941,16 @@ async function main() {
   // Assign 24 Casual Leaves to all real personnel with clean initial balance
   const activePersonnel = await prisma.employee.findMany({ where: { organizationId: org.id } });
   for (const emp of activePersonnel) {
-    await prisma.employeeLeavePolicyAssignment.create({
-      data: {
+    await prisma.employeeLeavePolicyAssignment.upsert({
+      where: {
+        organizationId_employeeId_leavePolicyId: {
+          organizationId: org.id,
+          employeeId: emp.id,
+          leavePolicyId: clPolicy.id,
+        },
+      },
+      update: {},
+      create: {
         organizationId: org.id,
         employeeId: emp.id,
         leavePolicyId: clPolicy.id,
@@ -951,8 +959,21 @@ async function main() {
     });
 
     const entitlement = Number(clPolicy.annualEntitlement);
-    const acc = await prisma.leaveBalanceAccount.create({
-      data: {
+    const acc = await prisma.leaveBalanceAccount.upsert({
+      where: {
+        organizationId_employeeId_leaveTypeId_leaveYear: {
+          organizationId: org.id,
+          employeeId: emp.id,
+          leaveTypeId: clPolicy.leaveTypeId,
+          leaveYear: 2026,
+        },
+      },
+      update: {
+        allocatedBalance: entitlement,
+        openingBalance: entitlement,
+        accruedBalance: entitlement,
+      },
+      create: {
         organizationId: org.id,
         employeeId: emp.id,
         leaveTypeId: clPolicy.leaveTypeId,
@@ -967,16 +988,18 @@ async function main() {
       },
     });
 
-    await prisma.leaveBalanceTransaction.create({
-      data: {
-        accountId: acc.id,
-        transactionType: 'OPENING_GRANT',
-        amount: entitlement,
-        balanceAfter: entitlement,
-        reason: `Annual Casual Leave entitlement grant (${clPolicy.name})`,
-        idempotencyKey: `grant:prod:${acc.id}:2026`,
-      },
-    });
+    await prisma.leaveBalanceTransaction
+      .create({
+        data: {
+          accountId: acc.id,
+          transactionType: 'OPENING_GRANT',
+          amount: entitlement,
+          balanceAfter: entitlement,
+          reason: `Annual Casual Leave entitlement grant (${clPolicy.name})`,
+          idempotencyKey: `grant:prod:${acc.id}:2026`,
+        },
+      })
+      .catch(() => null);
   }
 
   // 13. System Settings

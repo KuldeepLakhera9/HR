@@ -25,6 +25,8 @@ import {
   User,
   Clock,
   ExternalLink,
+  Edit2,
+  Trash2,
 } from 'lucide-react';
 import { BalanceLedgerModal } from './BalanceLedgerModal';
 import { AdjustBalanceModal } from './AdjustBalanceModal';
@@ -124,6 +126,45 @@ export const HRLeaveAdminView: React.FC<HRLeaveAdminViewProps> = ({ currentUserI
   });
 
   const [holidayForm, setHolidayForm] = useState({
+    name: '',
+    date: new Date().toISOString().split('T')[0],
+    isOptional: false,
+    description: '',
+  });
+
+  // Edit Modals State
+  const [editingType, setEditingType] = useState<any | null>(null);
+  const [editTypeModalOpen, setEditTypeModalOpen] = useState<boolean>(false);
+  const [editTypeForm, setEditTypeForm] = useState({
+    name: '',
+    description: '',
+    color: '#d97706',
+    isPaid: true,
+    allowHalfDay: true,
+    requiresDoc: false,
+    docThresholdDays: 2,
+    isActive: true,
+  });
+
+  const [editingPolicy, setEditingPolicy] = useState<any | null>(null);
+  const [editPolicyModalOpen, setEditPolicyModalOpen] = useState<boolean>(false);
+  const [editPolicyForm, setEditPolicyForm] = useState({
+    name: '',
+    description: '',
+    annualEntitlement: 24,
+    accrualFrequency: 'ANNUAL',
+    carryForwardLimit: 5,
+    minNoticeDays: 1,
+    countWeekendsAsLeave: false,
+    countHolidaysAsLeave: false,
+    allowNegativeBalance: false,
+    maxNegativeBalance: 0,
+    isActive: true,
+  });
+
+  const [editingHoliday, setEditingHoliday] = useState<any | null>(null);
+  const [editHolidayModalOpen, setEditHolidayModalOpen] = useState<boolean>(false);
+  const [editHolidayForm, setEditHolidayForm] = useState({
     name: '',
     date: new Date().toISOString().split('T')[0],
     isOptional: false,
@@ -364,6 +405,135 @@ export const HRLeaveAdminView: React.FC<HRLeaveAdminViewProps> = ({ currentUserI
       }
     } catch (err: any) {
       setNotification({ type: 'error', message: err?.message || 'Error creating holiday.' });
+    }
+  };
+
+  // Edit Type Handlers
+  const openEditTypeModal = (type: any) => {
+    setEditingType(type);
+    setEditTypeForm({
+      name: type.name || '',
+      description: type.description || '',
+      color: type.color || '#d97706',
+      isPaid: type.isPaid ?? true,
+      allowHalfDay: type.allowHalfDay ?? true,
+      requiresDoc: type.requiresDoc ?? false,
+      docThresholdDays: type.docThresholdDays ?? 2,
+      isActive: type.isActive ?? true,
+    });
+    setEditTypeModalOpen(true);
+  };
+
+  const handleUpdateLeaveType = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingType) return;
+    try {
+      const res = await leaveApi.updateLeaveType(editingType.id, editTypeForm);
+      if (res?.success) {
+        setNotification({ type: 'success', message: 'Leave type updated successfully!' });
+        setEditTypeModalOpen(false);
+        setEditingType(null);
+        fetchLeaveTypes();
+      }
+    } catch (err: any) {
+      setNotification({ type: 'error', message: err?.message || 'Error updating leave type.' });
+    }
+  };
+
+  const handleDeleteLeaveType = async (id: string, name: string) => {
+    if (!confirm(`Are you sure you want to deactivate or delete leave type "${name}"?`)) return;
+    try {
+      const res = await leaveApi.deleteLeaveType(id);
+      if (res?.success) {
+        setNotification({
+          type: 'success',
+          message: res.message || 'Leave type status updated successfully.',
+        });
+        fetchLeaveTypes();
+      }
+    } catch (err: any) {
+      setNotification({ type: 'error', message: err?.message || 'Error updating leave type.' });
+    }
+  };
+
+  // Edit Policy Handlers
+  const openEditPolicyModal = (policy: any) => {
+    setEditingPolicy(policy);
+    setEditPolicyForm({
+      name: policy.name || '',
+      description: policy.description || '',
+      annualEntitlement: Number(policy.annualEntitlement) || 24,
+      accrualFrequency: policy.accrualFrequency || 'ANNUAL',
+      carryForwardLimit: Number(policy.carryForwardLimit) || 0,
+      minNoticeDays: policy.minNoticeDays ?? 1,
+      countWeekendsAsLeave: policy.countWeekendsAsLeave ?? false,
+      countHolidaysAsLeave: policy.countHolidaysAsLeave ?? false,
+      allowNegativeBalance: policy.allowNegativeBalance ?? false,
+      maxNegativeBalance: Number(policy.maxNegativeBalance) || 0,
+      isActive: policy.isActive ?? true,
+    });
+    setEditPolicyModalOpen(true);
+  };
+
+  const handleUpdatePolicy = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingPolicy) return;
+    try {
+      const res = await leaveApi.updateLeavePolicy(editingPolicy.id, editPolicyForm);
+      if (res?.success) {
+        setNotification({
+          type: 'success',
+          message: 'Leave policy updated and employee balances adjusted successfully!',
+        });
+        setEditPolicyModalOpen(false);
+        setEditingPolicy(null);
+        fetchPolicies();
+      }
+    } catch (err: any) {
+      setNotification({ type: 'error', message: err?.message || 'Error updating leave policy.' });
+    }
+  };
+
+  // Edit Holiday Handlers
+  const openEditHolidayModal = (h: any) => {
+    setEditingHoliday(h);
+    setEditHolidayForm({
+      name: h.name || '',
+      date: h.date
+        ? new Date(h.date).toISOString().split('T')[0]
+        : new Date().toISOString().split('T')[0],
+      isOptional: h.isOptional ?? false,
+      description: h.description || '',
+    });
+    setEditHolidayModalOpen(true);
+  };
+
+  const handleUpdateHoliday = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingHoliday) return;
+    try {
+      const res = await leaveApi.updateHoliday(editingHoliday.id, editHolidayForm);
+      if (res?.success) {
+        setNotification({ type: 'success', message: 'Holiday updated successfully!' });
+        setEditHolidayModalOpen(false);
+        setEditingHoliday(null);
+        fetchHolidays();
+      }
+    } catch (err: any) {
+      setNotification({ type: 'error', message: err?.message || 'Error updating holiday.' });
+    }
+  };
+
+  const handleDeleteHoliday = async (id: string, name: string) => {
+    if (!confirm(`Are you sure you want to delete holiday "${name}"?`)) return;
+    try {
+      const res = await leaveApi.deleteHoliday(id);
+      if (res?.success) {
+        setNotification({ type: 'success', message: 'Holiday deleted successfully.' });
+        fetchHolidays();
+      }
+    } catch (err: any) {
+      setNotification({ type: 'error', message: err?.message || 'Error deleting holiday.' });
     }
   };
 
@@ -1106,6 +1276,7 @@ export const HRLeaveAdminView: React.FC<HRLeaveAdminViewProps> = ({ currentUserI
                     <th className="py-3 px-4">Half-Day</th>
                     <th className="py-3 px-4">Medical Certificate</th>
                     <th className="py-3 px-4 text-center">Status</th>
+                    <th className="py-3 px-4 text-right">Actions</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-stone-100">
@@ -1136,6 +1307,27 @@ export const HRLeaveAdminView: React.FC<HRLeaveAdminViewProps> = ({ currentUserI
                         <Badge variant={lt.isActive ? 'primary' : 'outline'}>
                           {lt.isActive ? 'ACTIVE' : 'INACTIVE'}
                         </Badge>
+                      </td>
+                      <td className="py-3 px-4 text-right">
+                        <div className="flex items-center justify-end gap-1.5">
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            onClick={() => openEditTypeModal(lt)}
+                            className="h-7 text-xs px-2"
+                          >
+                            <Edit2 className="h-3 w-3 mr-1" /> Edit
+                          </Button>
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            onClick={() => handleDeleteLeaveType(lt.id, lt.name)}
+                            className="h-7 text-xs px-2 text-rose-600 hover:bg-rose-50 border-rose-200"
+                            title="Deactivate / Delete"
+                          >
+                            <Trash2 className="h-3 w-3" />
+                          </Button>
+                        </div>
                       </td>
                     </tr>
                   ))}
@@ -1172,18 +1364,19 @@ export const HRLeaveAdminView: React.FC<HRLeaveAdminViewProps> = ({ currentUserI
                     <th className="py-3 px-4">Notice Days</th>
                     <th className="py-3 px-4">Sandwich Rules</th>
                     <th className="py-3 px-4 text-center">Status</th>
+                    <th className="py-3 px-4 text-right">Actions</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-stone-100">
                   {policiesLoading ? (
                     <tr>
-                      <td colSpan={7} className="py-8 text-center text-stone-500">
+                      <td colSpan={8} className="py-8 text-center text-stone-500">
                         Loading policies...
                       </td>
                     </tr>
                   ) : policies.length === 0 ? (
                     <tr>
-                      <td colSpan={7} className="py-8 text-center text-stone-500">
+                      <td colSpan={8} className="py-8 text-center text-stone-500">
                         No configured leave policies found.
                       </td>
                     </tr>
@@ -1211,6 +1404,18 @@ export const HRLeaveAdminView: React.FC<HRLeaveAdminViewProps> = ({ currentUserI
                           <Badge variant={p.isActive ? 'primary' : 'outline'}>
                             {p.isActive ? 'ACTIVE' : 'INACTIVE'}
                           </Badge>
+                        </td>
+                        <td className="py-3 px-4 text-right">
+                          <div className="flex items-center justify-end gap-1.5">
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              onClick={() => openEditPolicyModal(p)}
+                              className="h-7 text-xs px-2.5 font-semibold text-amber-800 hover:bg-amber-50 border-amber-300 bg-amber-50/50"
+                            >
+                              <Edit2 className="h-3 w-3 mr-1" /> Edit Policy
+                            </Button>
+                          </div>
                         </td>
                       </tr>
                     ))
@@ -1357,18 +1562,19 @@ export const HRLeaveAdminView: React.FC<HRLeaveAdminViewProps> = ({ currentUserI
                     <th className="py-3 px-4">Holiday Observance</th>
                     <th className="py-3 px-4">Type</th>
                     <th className="py-3 px-4">Description</th>
+                    <th className="py-3 px-4 text-right">Actions</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-stone-100">
                   {holidaysLoading ? (
                     <tr>
-                      <td colSpan={4} className="py-8 text-center text-stone-500">
+                      <td colSpan={5} className="py-8 text-center text-stone-500">
                         Loading holidays...
                       </td>
                     </tr>
                   ) : holidays.length === 0 ? (
                     <tr>
-                      <td colSpan={4} className="py-8 text-center text-stone-500">
+                      <td colSpan={5} className="py-8 text-center text-stone-500">
                         No holidays configured for year {holidayYear}.
                       </td>
                     </tr>
@@ -1390,6 +1596,27 @@ export const HRLeaveAdminView: React.FC<HRLeaveAdminViewProps> = ({ currentUserI
                           </Badge>
                         </td>
                         <td className="py-3 px-4 text-stone-500">{h.description || '—'}</td>
+                        <td className="py-3 px-4 text-right">
+                          <div className="flex items-center justify-end gap-1.5">
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              onClick={() => openEditHolidayModal(h)}
+                              className="h-7 text-xs px-2"
+                            >
+                              <Edit2 className="h-3 w-3 mr-1" /> Edit
+                            </Button>
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              onClick={() => handleDeleteHoliday(h.id, h.name)}
+                              className="h-7 text-xs px-2 text-rose-600 hover:bg-rose-50 border-rose-200"
+                              title="Delete Holiday"
+                            >
+                              <Trash2 className="h-3 w-3" />
+                            </Button>
+                          </div>
+                        </td>
                       </tr>
                     ))
                   )}
@@ -1724,6 +1951,338 @@ export const HRLeaveAdminView: React.FC<HRLeaveAdminViewProps> = ({ currentUserI
             </Button>
             <Button type="submit" variant="primary">
               Save Holiday
+            </Button>
+          </div>
+        </form>
+      </Dialog>
+
+      {/* Edit Leave Type Modal */}
+      <Dialog
+        isOpen={editTypeModalOpen}
+        onClose={() => {
+          setEditTypeModalOpen(false);
+          setEditingType(null);
+        }}
+        title={`Edit Leave Type: ${editingType?.name || ''}`}
+        maxWidth="md"
+      >
+        <form onSubmit={handleUpdateLeaveType} className="space-y-4">
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className="block text-xs font-semibold text-stone-700 mb-1">Code</label>
+              <Input value={editingType?.code || ''} disabled className="bg-stone-100 font-mono" />
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-stone-700 mb-1">Color (Hex)</label>
+              <Input
+                type="color"
+                value={editTypeForm.color}
+                onChange={(e) => setEditTypeForm({ ...editTypeForm, color: e.target.value })}
+                className="h-10"
+              />
+            </div>
+          </div>
+
+          <div>
+            <label className="block text-xs font-semibold text-stone-700 mb-1">
+              Leave Type Name
+            </label>
+            <Input
+              value={editTypeForm.name}
+              onChange={(e) => setEditTypeForm({ ...editTypeForm, name: e.target.value })}
+              required
+            />
+          </div>
+
+          <div>
+            <label className="block text-xs font-semibold text-stone-700 mb-1">Description</label>
+            <Textarea
+              rows={2}
+              value={editTypeForm.description}
+              onChange={(e) => setEditTypeForm({ ...editTypeForm, description: e.target.value })}
+            />
+          </div>
+
+          <div className="flex flex-wrap items-center gap-4 text-xs pt-1">
+            <label className="flex items-center gap-1.5 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={editTypeForm.isPaid}
+                onChange={(e) => setEditTypeForm({ ...editTypeForm, isPaid: e.target.checked })}
+              />
+              <span>Paid Leave</span>
+            </label>
+            <label className="flex items-center gap-1.5 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={editTypeForm.allowHalfDay}
+                onChange={(e) =>
+                  setEditTypeForm({ ...editTypeForm, allowHalfDay: e.target.checked })
+                }
+              />
+              <span>Allow Half-Days</span>
+            </label>
+            <label className="flex items-center gap-1.5 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={editTypeForm.isActive}
+                onChange={(e) => setEditTypeForm({ ...editTypeForm, isActive: e.target.checked })}
+              />
+              <span className="font-semibold text-stone-800">Active Status</span>
+            </label>
+          </div>
+
+          <div className="flex justify-end gap-2 pt-3 border-t border-stone-200">
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => {
+                setEditTypeModalOpen(false);
+                setEditingType(null);
+              }}
+            >
+              Cancel
+            </Button>
+            <Button type="submit" variant="primary">
+              Save Changes
+            </Button>
+          </div>
+        </form>
+      </Dialog>
+
+      {/* Edit Leave Policy Modal */}
+      <Dialog
+        isOpen={editPolicyModalOpen}
+        onClose={() => {
+          setEditPolicyModalOpen(false);
+          setEditingPolicy(null);
+        }}
+        title={`Edit Leave Policy: ${editingPolicy?.name || ''}`}
+        maxWidth="md"
+      >
+        <form onSubmit={handleUpdatePolicy} className="space-y-4">
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className="block text-xs font-semibold text-stone-700 mb-1">Policy Name</label>
+              <Input
+                value={editPolicyForm.name}
+                onChange={(e) => setEditPolicyForm({ ...editPolicyForm, name: e.target.value })}
+                required
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-stone-700 mb-1">Policy Code</label>
+              <Input
+                value={editingPolicy?.code || ''}
+                disabled
+                className="bg-stone-100 font-mono text-xs"
+              />
+            </div>
+          </div>
+
+          <div className="grid grid-cols-3 gap-3">
+            <div>
+              <label className="block text-xs font-semibold text-stone-700 mb-1">
+                Annual Entitlement (Days)
+              </label>
+              <Input
+                type="number"
+                min="0"
+                max="365"
+                step="0.5"
+                value={editPolicyForm.annualEntitlement}
+                onChange={(e) =>
+                  setEditPolicyForm({
+                    ...editPolicyForm,
+                    annualEntitlement: parseFloat(e.target.value) || 0,
+                  })
+                }
+                required
+              />
+              <span className="text-[10px] text-amber-700 font-medium block mt-0.5">
+                Updates active balances
+              </span>
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-stone-700 mb-1">Accrual</label>
+              <select
+                value={editPolicyForm.accrualFrequency}
+                onChange={(e) =>
+                  setEditPolicyForm({ ...editPolicyForm, accrualFrequency: e.target.value })
+                }
+                className="w-full h-10 rounded-lg border border-stone-200 bg-white px-3 py-2 text-xs text-stone-900 focus:outline-none focus:ring-2 focus:ring-amber-500/20 focus:border-amber-600"
+              >
+                <option value="ANNUAL">Annual Grant</option>
+                <option value="MONTHLY">Monthly</option>
+                <option value="QUARTERLY">Quarterly</option>
+              </select>
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-stone-700 mb-1">Notice Days</label>
+              <Input
+                type="number"
+                min="0"
+                value={editPolicyForm.minNoticeDays}
+                onChange={(e) =>
+                  setEditPolicyForm({
+                    ...editPolicyForm,
+                    minNoticeDays: parseInt(e.target.value, 10) || 0,
+                  })
+                }
+              />
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className="block text-xs font-semibold text-stone-700 mb-1">
+                Carry Forward Cap (Days)
+              </label>
+              <Input
+                type="number"
+                min="0"
+                value={editPolicyForm.carryForwardLimit}
+                onChange={(e) =>
+                  setEditPolicyForm({
+                    ...editPolicyForm,
+                    carryForwardLimit: parseFloat(e.target.value) || 0,
+                  })
+                }
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-stone-700 mb-1">Description</label>
+              <Input
+                placeholder="Policy terms..."
+                value={editPolicyForm.description}
+                onChange={(e) =>
+                  setEditPolicyForm({ ...editPolicyForm, description: e.target.value })
+                }
+              />
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-4 text-xs pt-1">
+            <label className="flex items-center gap-1.5 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={editPolicyForm.countWeekendsAsLeave}
+                onChange={(e) =>
+                  setEditPolicyForm({ ...editPolicyForm, countWeekendsAsLeave: e.target.checked })
+                }
+              />
+              <span>Count Weekends</span>
+            </label>
+            <label className="flex items-center gap-1.5 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={editPolicyForm.countHolidaysAsLeave}
+                onChange={(e) =>
+                  setEditPolicyForm({ ...editPolicyForm, countHolidaysAsLeave: e.target.checked })
+                }
+              />
+              <span>Count Holidays</span>
+            </label>
+            <label className="flex items-center gap-1.5 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={editPolicyForm.isActive}
+                onChange={(e) =>
+                  setEditPolicyForm({ ...editPolicyForm, isActive: e.target.checked })
+                }
+              />
+              <span className="font-semibold text-stone-800">Active Policy</span>
+            </label>
+          </div>
+
+          <div className="flex justify-end gap-2 pt-3 border-t border-stone-200">
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => {
+                setEditPolicyModalOpen(false);
+                setEditingPolicy(null);
+              }}
+            >
+              Cancel
+            </Button>
+            <Button type="submit" variant="primary">
+              Update Policy & Balances
+            </Button>
+          </div>
+        </form>
+      </Dialog>
+
+      {/* Edit Holiday Modal */}
+      <Dialog
+        isOpen={editHolidayModalOpen}
+        onClose={() => {
+          setEditHolidayModalOpen(false);
+          setEditingHoliday(null);
+        }}
+        title={`Edit Holiday: ${editingHoliday?.name || ''}`}
+        maxWidth="md"
+      >
+        <form onSubmit={handleUpdateHoliday} className="space-y-4">
+          <div>
+            <label className="block text-xs font-semibold text-stone-700 mb-1">Holiday Name</label>
+            <Input
+              value={editHolidayForm.name}
+              onChange={(e) => setEditHolidayForm({ ...editHolidayForm, name: e.target.value })}
+              required
+            />
+          </div>
+
+          <div>
+            <label className="block text-xs font-semibold text-stone-700 mb-1">Date</label>
+            <Input
+              type="date"
+              value={editHolidayForm.date}
+              onChange={(e) => setEditHolidayForm({ ...editHolidayForm, date: e.target.value })}
+              required
+            />
+          </div>
+
+          <div>
+            <label className="block text-xs font-semibold text-stone-700 mb-1">Description</label>
+            <Input
+              value={editHolidayForm.description}
+              onChange={(e) =>
+                setEditHolidayForm({ ...editHolidayForm, description: e.target.value })
+              }
+            />
+          </div>
+
+          <div className="flex items-center gap-2 text-xs">
+            <input
+              type="checkbox"
+              id="editOptionalHoliday"
+              checked={editHolidayForm.isOptional}
+              onChange={(e) =>
+                setEditHolidayForm({ ...editHolidayForm, isOptional: e.target.checked })
+              }
+            />
+            <label
+              htmlFor="editOptionalHoliday"
+              className="font-semibold text-stone-700 cursor-pointer"
+            >
+              Optional / Restricted Holiday
+            </label>
+          </div>
+
+          <div className="flex justify-end gap-2 pt-3 border-t border-stone-200">
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => {
+                setEditHolidayModalOpen(false);
+                setEditingHoliday(null);
+              }}
+            >
+              Cancel
+            </Button>
+            <Button type="submit" variant="primary">
+              Save Holiday Changes
             </Button>
           </div>
         </form>

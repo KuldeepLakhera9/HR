@@ -41,6 +41,7 @@ import {
   WorkMode,
   SessionStatus,
   ProfileChangeRequestStatus,
+  LeaveTransactionType,
 } from '@prisma/client';
 import * as XLSX from 'xlsx';
 import { sanitizeCsvRow } from '../../common/utils/security.util';
@@ -1952,6 +1953,59 @@ export class EmployeesService {
           },
         },
       });
+
+      // Auto-assign default active leave policies (e.g. 24 Casual Leaves per year)
+      if (tx.leavePolicy && tx.employeeLeavePolicyAssignment && tx.leaveBalanceAccount) {
+        const activePolicies = await tx.leavePolicy.findMany({
+          where: { organizationId: orgId, isActive: true },
+        });
+
+        const currentYear = new Date().getUTCFullYear();
+        for (const pol of activePolicies) {
+          await tx.employeeLeavePolicyAssignment
+            .create({
+              data: {
+                organizationId: orgId,
+                employeeId: emp.id,
+                leavePolicyId: pol.id,
+                effectiveFrom: new Date(`${currentYear}-01-01T00:00:00.000Z`),
+              },
+            })
+            .catch(() => null);
+
+          const entitlement = Number(pol.annualEntitlement) || 0;
+          const acc = await tx.leaveBalanceAccount.create({
+            data: {
+              organizationId: orgId,
+              employeeId: emp.id,
+              leaveTypeId: pol.leaveTypeId,
+              leaveYear: currentYear,
+              openingBalance: new Prisma.Decimal(entitlement),
+              allocatedBalance: new Prisma.Decimal(entitlement),
+              accruedBalance: new Prisma.Decimal(entitlement),
+              usedBalance: new Prisma.Decimal(0),
+              pendingBalance: new Prisma.Decimal(0),
+              closingBalance: new Prisma.Decimal(entitlement),
+              lastReconciledAt: new Date(),
+            },
+          });
+
+          if (entitlement > 0 && tx.leaveBalanceTransaction) {
+            await tx.leaveBalanceTransaction
+              .create({
+                data: {
+                  accountId: acc.id,
+                  transactionType: LeaveTransactionType.OPENING_GRANT,
+                  amount: new Prisma.Decimal(entitlement),
+                  balanceAfter: new Prisma.Decimal(entitlement),
+                  reason: `Annual Leave Entitlement Auto-Credit (${pol.name})`,
+                  idempotencyKey: `grant:onboard:${acc.id}:${currentYear}`,
+                },
+              })
+              .catch(() => null);
+          }
+        }
+      }
 
       return emp;
     });

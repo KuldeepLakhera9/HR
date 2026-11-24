@@ -52,7 +52,7 @@ export class LeaveLedgerService {
 
     if (!account) {
       // Find policy assignment if available to initialize default opening entitlement
-      const assignment = await client.employeeLeavePolicyAssignment.findFirst({
+      let assignment = await client.employeeLeavePolicyAssignment.findFirst({
         where: {
           organizationId,
           employeeId,
@@ -67,9 +67,36 @@ export class LeaveLedgerService {
         orderBy: { effectiveFrom: 'desc' },
       });
 
-      const initialEntitlement = assignment?.leavePolicy?.annualEntitlement
+      let initialEntitlement = assignment?.leavePolicy?.annualEntitlement
         ? Number(assignment.leavePolicy.annualEntitlement)
         : 0;
+
+      // Fallback: If no explicit assignment exists, find active policy for this leave type in the organization (default 24 days)
+      if (initialEntitlement === 0) {
+        const defaultPolicy = await client.leavePolicy.findFirst({
+          where: {
+            organizationId,
+            leaveTypeId,
+            isActive: true,
+          },
+          orderBy: { createdAt: 'desc' },
+        });
+
+        if (defaultPolicy && Number(defaultPolicy.annualEntitlement) > 0) {
+          initialEntitlement = Number(defaultPolicy.annualEntitlement);
+          // Auto-create assignment so the relationship is established
+          await client.employeeLeavePolicyAssignment
+            .create({
+              data: {
+                organizationId,
+                employeeId,
+                leavePolicyId: defaultPolicy.id,
+                effectiveFrom: new Date(`${leaveYear}-01-01T00:00:00.000Z`),
+              },
+            })
+            .catch(() => null);
+        }
+      }
 
       account = await client.leaveBalanceAccount.create({
         data: {
@@ -79,7 +106,7 @@ export class LeaveLedgerService {
           leaveYear,
           openingBalance: new Prisma.Decimal(initialEntitlement),
           allocatedBalance: new Prisma.Decimal(initialEntitlement),
-          accruedBalance: new Prisma.Decimal(0),
+          accruedBalance: new Prisma.Decimal(initialEntitlement),
           usedBalance: new Prisma.Decimal(0),
           pendingBalance: new Prisma.Decimal(0),
           closingBalance: new Prisma.Decimal(initialEntitlement),
@@ -94,10 +121,62 @@ export class LeaveLedgerService {
             transactionType: LeaveTransactionType.OPENING_GRANT,
             amount: new Prisma.Decimal(initialEntitlement),
             balanceAfter: new Prisma.Decimal(initialEntitlement),
-            reason: `Initial annual entitlement grant (${assignment?.leavePolicy?.name || 'Standard'})`,
+            reason: `Initial annual entitlement grant (${assignment?.leavePolicy?.name || 'Standard 24 Days'})`,
             idempotencyKey: `grant:opening:${account.id}:${leaveYear}`,
           },
         });
+      }
+    } else if (
+      Number(account.allocatedBalance) === 0 &&
+      Number(account.usedBalance) === 0 &&
+      Number(account.openingBalance) === 0
+    ) {
+      // Auto-heal accounts previously provisioned with 0 due to missing assignment
+      const defaultPolicy = await client.leavePolicy.findFirst({
+        where: {
+          organizationId,
+          leaveTypeId,
+          isActive: true,
+        },
+        orderBy: { createdAt: 'desc' },
+      });
+
+      if (defaultPolicy && Number(defaultPolicy.annualEntitlement) > 0) {
+        const entitlement = Number(defaultPolicy.annualEntitlement);
+        account = await client.leaveBalanceAccount.update({
+          where: { id: account.id },
+          data: {
+            openingBalance: new Prisma.Decimal(entitlement),
+            allocatedBalance: new Prisma.Decimal(entitlement),
+            accruedBalance: new Prisma.Decimal(entitlement),
+            closingBalance: new Prisma.Decimal(entitlement),
+            lastReconciledAt: new Date(),
+          },
+        });
+
+        await client.leaveBalanceTransaction
+          .create({
+            data: {
+              accountId: account.id,
+              transactionType: LeaveTransactionType.OPENING_GRANT,
+              amount: new Prisma.Decimal(entitlement),
+              balanceAfter: new Prisma.Decimal(entitlement),
+              reason: `Annual Leave Entitlement Auto-Credit (${defaultPolicy.name})`,
+              idempotencyKey: `grant:auto_heal:${account.id}:${leaveYear}`,
+            },
+          })
+          .catch(() => null);
+
+        await client.employeeLeavePolicyAssignment
+          .create({
+            data: {
+              organizationId,
+              employeeId,
+              leavePolicyId: defaultPolicy.id,
+              effectiveFrom: new Date(`${leaveYear}-01-01T00:00:00.000Z`),
+            },
+          })
+          .catch(() => null);
       }
     }
 

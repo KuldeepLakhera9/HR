@@ -36,6 +36,12 @@ export class QueryLeaveRequestsDto {
   employeeId?: string;
 
   @ApiPropertyOptional({
+    description: 'When true, restricts query strictly to the authenticated user employee records',
+  })
+  @IsOptional()
+  mine?: boolean | string;
+
+  @ApiPropertyOptional({
     description: 'Filter leaves overlapping from start date (YYYY-MM-DD)',
   })
   @IsOptional()

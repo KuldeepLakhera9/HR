@@ -36,6 +36,7 @@ import {
   ApprovalDecision,
   LeaveDurationType,
   LeaveRequestStatus,
+  LeaveTransactionType,
   Prisma,
   VisitStatus,
   WfhStatus,
@@ -240,8 +241,9 @@ export class LeaveService {
       );
     }
 
-    // 1. Self-approval Prevention
-    if (leaveRequest.employee.userId === user.id) {
+    // 1. Self-approval Prevention (Admins like Nilesh Nalawade / Executive Head can self-approve or override)
+    const isAdmin = user.roles.includes('ADMIN');
+    if (!isAdmin && leaveRequest.employee.userId === user.id) {
       throw new ForbiddenException({
         statusCode: 403,
         message: 'Security policy violation: You cannot approve or reject your own leave request.',
@@ -250,7 +252,7 @@ export class LeaveService {
     }
 
     // 2. Authorization Scoping: Direct line manager OR Admin / HR
-    const isAdminOrHr = user.roles.includes('ADMIN') || user.roles.includes('HR');
+    const isAdminOrHr = isAdmin || user.roles.includes('HR');
     let isManager = false;
 
     if (!isAdminOrHr) {
@@ -291,14 +293,19 @@ export class LeaveService {
         where: { id: requestId },
       });
 
-      if (!currentReq || currentReq.status !== LeaveRequestStatus.SUBMITTED) {
+      if (!currentReq) {
+        throw new NotFoundException('Leave request not found.');
+      }
+
+      if (!isAdmin && currentReq.status !== LeaveRequestStatus.SUBMITTED) {
         throw new BadRequestException({
           statusCode: 400,
           code: 'INVALID_REQUEST_STATUS',
-          message: `Leave request cannot be decided because it is currently ${currentReq?.status || 'NOT FOUND'}.`,
+          message: `Leave request cannot be decided because it is currently ${currentReq.status}.`,
         });
       }
 
+      const prevStatus = currentReq.status;
       const nextStatus =
         dto.decision === ApprovalDecision.APPROVED
           ? LeaveRequestStatus.APPROVED
@@ -316,11 +323,15 @@ export class LeaveService {
           leaveRequestId: requestId,
           approverId: user.id,
           decision: dto.decision,
-          comments: dto.comments?.trim() || null,
+          comments:
+            dto.comments?.trim() ||
+            (isAdmin && prevStatus !== LeaveRequestStatus.SUBMITTED
+              ? `Admin override to ${nextStatus}`
+              : null),
         },
       });
 
-      if (dto.decision === ApprovalDecision.APPROVED) {
+      const checkCollisions = async () => {
         // Concurrency safeguard: Re-verify that no conflicting approved leave exists
         const overlappingApproved = await tx.leaveRequest.findFirst({
           where: {
@@ -376,20 +387,44 @@ export class LeaveService {
               'Cannot approve leave request: Conflicting approved work-from-home schedule exists during this period.',
           });
         }
+      };
 
-        // Transition ledger reservation into consumption
-        await this.ledgerService.consumeBalance(requestId, user.id, tx);
-
-        // Synchronize approved leave with daily attendance summaries
-        await this.syncLeaveToAttendance(leaveRequest, tx);
-      } else {
-        // Release ledger reservation back to available balance
-        await this.ledgerService.releaseReservation(
+      if (prevStatus === LeaveRequestStatus.SUBMITTED) {
+        if (dto.decision === ApprovalDecision.APPROVED) {
+          await checkCollisions();
+          // Transition ledger reservation into consumption
+          await this.ledgerService.consumeBalance(requestId, user.id, tx);
+          // Synchronize approved leave with daily attendance summaries
+          await this.syncLeaveToAttendance(leaveRequest, tx);
+        } else {
+          // Release ledger reservation back to available balance
+          await this.ledgerService.releaseReservation(
+            requestId,
+            `Rejected: ${dto.comments?.trim() || 'No comments'}`,
+            user.id,
+            tx,
+          );
+        }
+      } else if (
+        prevStatus === LeaveRequestStatus.APPROVED &&
+        nextStatus === LeaveRequestStatus.REJECTED
+      ) {
+        // Admin override from APPROVED to REJECTED: Revert consumption & attendance
+        await this.ledgerService.reverseConsumption(
           requestId,
-          `Rejected: ${dto.comments?.trim() || 'No comments'}`,
+          `Admin override rejection: ${dto.comments?.trim() || 'Decision overridden by admin'}`,
           user.id,
           tx,
         );
+        await this.revertLeaveFromAttendance(leaveRequest, tx);
+      } else if (
+        prevStatus === LeaveRequestStatus.REJECTED &&
+        nextStatus === LeaveRequestStatus.APPROVED
+      ) {
+        // Admin override from REJECTED to APPROVED: Verify collisions, consume balance & sync attendance
+        await checkCollisions();
+        await this.ledgerService.consumeBalance(requestId, user.id, tx);
+        await this.syncLeaveToAttendance(leaveRequest, tx);
       }
 
       return {
@@ -670,7 +705,12 @@ export class LeaveService {
 
     // Role-based scoping
     const isAdminOrHr = user.roles.includes('ADMIN') || user.roles.includes('HR');
-    if (!isAdminOrHr) {
+    const isMine = query.mine === true || query.mine === 'true';
+
+    if (isMine) {
+      const userEmployee = await this.resolveEmployee(user);
+      where.employeeId = userEmployee.id;
+    } else if (!isAdminOrHr) {
       const userEmployee = await this.resolveEmployee(user);
       if (user.roles.includes('MANAGER')) {
         const subIds = await this.hierarchyService.getTeamMemberIds(
@@ -1388,6 +1428,60 @@ export class LeaveService {
         ...(dto.isActive !== undefined ? { isActive: dto.isActive } : {}),
       },
     });
+
+    if (dto.annualEntitlement !== undefined) {
+      try {
+        const assignments = await this.prisma.employeeLeavePolicyAssignment.findMany({
+          where: { leavePolicyId: id },
+        });
+        const currentYear = new Date().getFullYear();
+        const newAllocated = Number(dto.annualEntitlement);
+
+        for (const assign of assignments) {
+          const account = await this.prisma.leaveBalanceAccount.findFirst({
+            where: {
+              employeeId: assign.employeeId,
+              leaveTypeId: existing.leaveTypeId,
+              leaveYear: currentYear,
+            },
+          });
+          if (account) {
+            const used = Number(account.usedBalance);
+            const pending = Number(account.pendingBalance);
+            const newClosing = newAllocated - used - pending;
+            const diff = newAllocated - Number(account.allocatedBalance);
+
+            if (diff !== 0) {
+              await this.prisma.leaveBalanceAccount.update({
+                where: { id: account.id },
+                data: {
+                  allocatedBalance: new Prisma.Decimal(newAllocated),
+                  closingBalance: new Prisma.Decimal(newClosing),
+                  lastReconciledAt: new Date(),
+                },
+              });
+
+              await this.prisma.leaveBalanceTransaction.create({
+                data: {
+                  accountId: account.id,
+                  transactionType: LeaveTransactionType.MANUAL_ADJUSTMENT,
+                  amount: new Prisma.Decimal(diff),
+                  balanceAfter: new Prisma.Decimal(newClosing),
+                  reason: `Policy updated by Admin: Entitlement updated to ${newAllocated}d`,
+                  actorId: user.id,
+                  idempotencyKey: `adj:pol:${id}:${account.id}:${Date.now()}`,
+                },
+              });
+            }
+          }
+        }
+      } catch (err) {
+        console.error(
+          'Failed to sync policy entitlement changes to employee balance accounts:',
+          err,
+        );
+      }
+    }
 
     this.auditService
       .record({

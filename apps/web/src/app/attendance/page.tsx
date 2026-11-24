@@ -1516,13 +1516,28 @@ export default function AttendancePage() {
             </div>
 
             {liveGpsAccuracy !== null ? (
-              <div className="flex items-center gap-2 text-[11px] text-emerald-800 bg-emerald-50/80 px-2.5 py-1 rounded border border-emerald-200">
-                <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600 shrink-0" />
-                <span>
-                  Live device coordinates captured successfully with accuracy{' '}
-                  <strong>±{liveGpsAccuracy}m</strong>.
-                </span>
-              </div>
+              liveGpsAccuracy > 500 ? (
+                <div className="space-y-1.5 p-2.5 text-[11px] text-amber-950 bg-amber-100/80 rounded-lg border border-amber-300">
+                  <div className="flex items-center gap-1.5 font-bold text-amber-900">
+                    <AlertTriangle className="h-4 w-4 text-amber-700 shrink-0" />
+                    <span>Coarse IP Geolocation: ±{liveGpsAccuracy}m</span>
+                  </div>
+                  <p className="text-amber-800 text-[10.5px] leading-relaxed">
+                    MacBooks lack hardware GPS chips and estimate position using the telecom ISP
+                    router (Baramati town, ~4.4km away). To allow check-in on this Mac, select the{' '}
+                    <strong>5km (Mac/ISP)</strong> preset below, or enable Wi-Fi in Mac Location
+                    Services.
+                  </p>
+                </div>
+              ) : (
+                <div className="flex items-center gap-2 text-[11px] text-emerald-800 bg-emerald-50/80 px-2.5 py-1 rounded border border-emerald-200">
+                  <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600 shrink-0" />
+                  <span>
+                    Live device coordinates captured successfully with accuracy{' '}
+                    <strong>±{liveGpsAccuracy}m</strong>.
+                  </span>
+                </div>
+              )
             ) : (
               <p className="text-[11px] text-amber-800/80">
                 Click &quot;Capture My Live GPS&quot; while standing at the office to automatically
@@ -1577,26 +1592,27 @@ export default function AttendancePage() {
                 onChange={(e) => setGeofenceRadius(Number(e.target.value))}
                 className="w-28 text-xs font-mono px-3 py-1.5 border border-stone-300 rounded-lg focus:outline-none focus:ring-1 focus:ring-amber-700 bg-white"
               />
-              <div className="flex items-center gap-1">
-                {[50, 100, 150, 200, 300, 500].map((r) => (
+              <div className="flex flex-wrap items-center gap-1">
+                {[50, 100, 150, 200, 300, 500, 1000, 5000].map((r) => (
                   <button
                     key={r}
                     type="button"
                     onClick={() => setGeofenceRadius(r)}
                     className={`px-2 py-1 text-[11px] rounded font-medium transition-colors ${
                       geofenceRadius === r
-                        ? 'bg-amber-800 text-white'
+                        ? 'bg-amber-800 text-white shadow-xs'
                         : 'bg-stone-100 text-stone-700 hover:bg-stone-200'
                     }`}
                   >
-                    {r}m
+                    {r >= 1000 ? `${r / 1000}km` : `${r}m`}
+                    {r === 5000 ? ' (Mac/ISP)' : ''}
                   </button>
                 ))}
               </div>
             </div>
             <p className="text-[11px] text-stone-400">
-              Radius covers the perimeter where check-ins are allowed (100m to 200m recommended for
-              campus/building).
+              Radius covers the perimeter where check-ins are allowed (100m to 200m for mobile
+              phones with GPS; 5000m recommended for laptops on Wi-Fi/ISP).
             </p>
           </div>
 
@@ -1614,7 +1630,7 @@ export default function AttendancePage() {
             />
           </div>
 
-          <div className="flex justify-end gap-2 pt-3 border-t border-stone-200">
+          <div className="sticky bottom-0 bg-white/95 backdrop-blur-xs flex justify-end gap-2 pt-3 pb-1 border-t border-stone-200 mt-2">
             <Button
               type="button"
               variant="ghost"

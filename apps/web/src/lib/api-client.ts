@@ -1721,6 +1721,7 @@ export const leaveApi = {
     status?: string;
     leaveTypeId?: string;
     employeeId?: string;
+    mine?: boolean;
     search?: string;
     page?: number;
     limit?: number;
@@ -1733,6 +1734,7 @@ export const leaveApi = {
     if (params?.leaveTypeId && params.leaveTypeId !== 'ALL')
       query.set('leaveTypeId', params.leaveTypeId);
     if (params?.employeeId) query.set('employeeId', params.employeeId);
+    if (params?.mine) query.set('mine', 'true');
     if (params?.search) query.set('search', params.search);
     if (params?.page) query.set('page', String(params.page));
     if (params?.limit) query.set('limit', String(params.limit));

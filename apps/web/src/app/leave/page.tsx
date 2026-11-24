@@ -117,6 +117,7 @@ export default function LeaveManagementPage() {
         status: statusFilter !== 'ALL' ? statusFilter : undefined,
         leaveTypeId: typeFilter !== 'ALL' ? typeFilter : undefined,
         search: searchTerm.trim() || undefined,
+        mine: true,
         page,
         limit: 10,
       });
@@ -613,6 +614,17 @@ export default function LeaveManagementPage() {
                               onClick={(e) => e.stopPropagation()}
                             >
                               <div className="flex items-center justify-end gap-1.5">
+                                {isAdminOrHr && (
+                                  <Button
+                                    size="sm"
+                                    variant="outline"
+                                    onClick={() => setDecideRequest(req)}
+                                    className="text-amber-700 hover:bg-amber-50 border-amber-200"
+                                    leftIcon={<ShieldCheck className="h-3.5 w-3.5" />}
+                                  >
+                                    {req.status === 'SUBMITTED' ? 'Decide' : 'Override'}
+                                  </Button>
+                                )}
                                 <Button
                                   size="sm"
                                   variant="outline"
@@ -979,6 +991,11 @@ export default function LeaveManagementPage() {
           isOpen={Boolean(selectedRequest)}
           onClose={() => setSelectedRequest(null)}
           onCancelSuccess={handleCancelSuccess}
+          canOverride={isAdminOrHr || isManager}
+          onOverrideDecision={(req) => {
+            setSelectedRequest(null);
+            setDecideRequest(req);
+          }}
         />
 
         <DecideLeaveModal
@@ -987,6 +1004,7 @@ export default function LeaveManagementPage() {
           onClose={() => setDecideRequest(null)}
           onSuccess={handleDecideSuccess}
           currentUserId={user?.id}
+          isAdmin={isAdminOrHr}
         />
       </div>
     </AppShell>

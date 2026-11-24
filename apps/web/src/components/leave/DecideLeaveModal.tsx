@@ -21,6 +21,7 @@ interface DecideLeaveModalProps {
   onClose: () => void;
   onSuccess: (message: string) => void;
   currentUserId?: string;
+  isAdmin?: boolean;
 }
 
 export const DecideLeaveModal: React.FC<DecideLeaveModalProps> = ({
@@ -29,6 +30,7 @@ export const DecideLeaveModal: React.FC<DecideLeaveModalProps> = ({
   onClose,
   onSuccess,
   currentUserId,
+  isAdmin = false,
 }) => {
   const [decision, setDecision] = useState<'APPROVED' | 'REJECTED'>('APPROVED');
   const [comments, setComments] = useState<string>('');
@@ -37,7 +39,7 @@ export const DecideLeaveModal: React.FC<DecideLeaveModalProps> = ({
 
   if (!request) return null;
 
-  const isSelf = request.employee.id === currentUserId;
+  const isSelf = !isAdmin && request.employee.id === currentUserId;
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -83,8 +85,18 @@ export const DecideLeaveModal: React.FC<DecideLeaveModalProps> = ({
           onClose();
         }
       }}
-      title={decision === 'APPROVED' ? 'Approve Leave Request' : 'Reject Leave Request'}
-      description={`Review and decide leave application for ${request.employee.displayName} (${request.employee.employeeCode})`}
+      title={
+        isAdmin && request.status !== 'SUBMITTED'
+          ? `Admin Override Decision (${decision})`
+          : decision === 'APPROVED'
+            ? 'Approve Leave Request'
+            : 'Reject Leave Request'
+      }
+      description={
+        isAdmin && request.status !== 'SUBMITTED'
+          ? `Authoritative decision override for ${request.employee.displayName} (${request.employee.employeeCode}) — current status: ${request.status}`
+          : `Review and decide leave application for ${request.employee.displayName} (${request.employee.employeeCode})`
+      }
       maxWidth="md"
       footer={
         <div className="flex items-center justify-between w-full">
@@ -113,7 +125,11 @@ export const DecideLeaveModal: React.FC<DecideLeaveModalProps> = ({
                 )
               }
             >
-              {decision === 'APPROVED' ? 'Confirm Approval' : 'Confirm Rejection'}
+              {isAdmin && request.status !== 'SUBMITTED'
+                ? `Confirm Admin Override (${decision})`
+                : decision === 'APPROVED'
+                  ? 'Confirm Approval'
+                  : 'Confirm Rejection'}
             </Button>
           </div>
         </div>

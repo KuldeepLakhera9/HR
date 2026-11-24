@@ -17,6 +17,7 @@ import {
   Ban,
   AlertCircle,
   MessageSquare,
+  ShieldCheck,
 } from 'lucide-react';
 
 export interface LeaveRequestItem {
@@ -68,6 +69,8 @@ interface LeaveDetailsModalProps {
   isOpen: boolean;
   onClose: () => void;
   onCancelSuccess: (message: string) => void;
+  canOverride?: boolean;
+  onOverrideDecision?: (request: LeaveRequestItem) => void;
 }
 
 export const LeaveDetailsModal: React.FC<LeaveDetailsModalProps> = ({
@@ -75,6 +78,8 @@ export const LeaveDetailsModal: React.FC<LeaveDetailsModalProps> = ({
   isOpen,
   onClose,
   onCancelSuccess,
+  canOverride = false,
+  onOverrideDecision,
 }) => {
   const [showCancelPrompt, setShowCancelPrompt] = useState(false);
   const [cancelReason, setCancelReason] = useState('');
@@ -176,6 +181,16 @@ export const LeaveDetailsModal: React.FC<LeaveDetailsModalProps> = ({
             )}
           </div>
           <div className="flex items-center gap-2">
+            {canOverride && onOverrideDecision && (
+              <Button
+                size="sm"
+                onClick={() => onOverrideDecision(request)}
+                className="bg-amber-600 hover:bg-amber-700 text-white font-semibold"
+                leftIcon={<ShieldCheck className="h-4 w-4" />}
+              >
+                {request.status === 'SUBMITTED' ? 'Decide Request' : 'Admin Override Decision'}
+              </Button>
+            )}
             <Button size="sm" variant="outline" onClick={onClose} disabled={cancelling}>
               Close
             </Button>
